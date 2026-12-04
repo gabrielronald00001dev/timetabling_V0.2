@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 
 
 class PapelUsuario(models.TextChoices):
@@ -104,6 +104,20 @@ class Professor(models.Model):
     class Meta:
         db_table = "professor"
 
+    def carga_semanal_alocada(self, periodo_letivo_id: int | None = None, ignorar_alocacao_id: int | None = None) -> int:
+        qs = Alocacao.objects.filter(professor=self)
+        if periodo_letivo_id is not None:
+            qs = qs.filter(turma__periodo_letivo_id=periodo_letivo_id)
+        if ignorar_alocacao_id is not None:
+            qs = qs.exclude(pk=ignorar_alocacao_id)
+        return int(qs.aggregate(total=Sum("aulas_semana"))["total"] or 0)
+
+    def slots_disponiveis_count(self, periodo_letivo_id: int | None = None) -> int:
+        qs = Disponibilidade.objects.filter(professor=self)
+        if periodo_letivo_id is not None:
+            qs = qs.filter(periodo_letivo_id=periodo_letivo_id)
+        return qs.count()
+
     def __str__(self) -> str:
         return f"{self.matricula} - {self.usuario.email}"
 
@@ -200,8 +214,17 @@ class Turma(models.Model):
             ),
         ]
 
+    def carga_semanal_alocada(self, ignorar_alocacao_id: int | None = None) -> int:
+        qs = Alocacao.objects.filter(turma=self)
+        if ignorar_alocacao_id is not None:
+            qs = qs.exclude(pk=ignorar_alocacao_id)
+        return int(qs.aggregate(total=Sum("aulas_semana"))["total"] or 0)
+
+    def slots_turno_count(self) -> int:
+        return Slot.objects.filter(periodo_aula__turno=self.turno).count()
+
     def __str__(self) -> str:
-        return f"{self.serie} {self.identificador} ({self.turno})"
+        return f"{self.curso.nome} - {self.serie} {self.identificador} ({self.turno})"
 
 
 class PeriodoAula(models.Model):
