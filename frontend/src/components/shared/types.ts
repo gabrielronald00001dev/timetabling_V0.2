@@ -15,6 +15,7 @@ export type Account = {
   email: string
   password?: string
   role: Role
+  disciplinas?: string[]
 }
 
 export type Row = {
@@ -35,6 +36,8 @@ export type Field = {
   type: string
   options?: [string, string][]
   required?: boolean
+  placeholder?: string
+  min?: number
 }
 
 export type ScheduledLesson = {

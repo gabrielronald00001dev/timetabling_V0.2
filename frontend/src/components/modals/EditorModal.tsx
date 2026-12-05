@@ -1,5 +1,5 @@
-import { FormEvent, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { FormEvent, useMemo, useState } from 'react'
+import { AlertTriangle, Check, X } from 'lucide-react'
 import { labels, weekDays } from '../shared/constants'
 import type { Account, Data, Field, Role, Row, Screen } from '../shared/types'
 import { id, toMinutes } from '../shared/utils'
@@ -26,9 +26,12 @@ export function EditorModal({
 }: EditorModalProps) {
   const [form, setForm] = useState<Row>(row)
   const [error, setError] = useState('')
+  const [confirmedWarning, setConfirmedWarning] = useState(false)
 
-  const change = (key: string, value: string) =>
+  const change = (key: string, value: string) => {
+    setConfirmedWarning(false)
     setForm(old => ({ ...old, [key]: value }))
+  }
 
   const accountMode = screen === 'Usuários'
   const slotMode = screen === 'Slots de horário'
@@ -41,6 +44,40 @@ export function EditorModal({
     s.id,
     `${s.dia} · ${s.inicio} · ${s.turno}`,
   ])
+
+  const courseOptions: [string, string][] = data.academic
+    .filter(a => a.tipo === 'Curso')
+    .map(c => [c.id, c.nome])
+
+  const classOptions: [string, string][] = data.academic
+    .filter(a => a.tipo === 'Turma')
+    .map(t => {
+      const cursoNome =
+        data.academic.find(c => c.id === t.cursoId)?.nome || t.curso || ''
+      const meta = [cursoNome, t.serie, t.periodoLetivo, t.turno]
+        .filter(Boolean)
+        .join(' · ')
+      return [t.id, meta ? `${t.nome} (${meta})` : t.nome]
+    })
+
+  const subjectOptions: [string, string][] = data.academic
+    .filter(a => a.tipo === 'Disciplina')
+    .map(d => {
+      const cursoNome =
+        data.academic.find(c => c.id === d.cursoId)?.nome || d.curso || ''
+      return [d.id, cursoNome ? `${d.nome} · ${cursoNome}` : d.nome]
+    })
+
+  const teacherAccounts = accounts.filter(a => a.role === 'PROFESSOR')
+
+  const selectedSubject = data.academic.find(a => a.id === form.materia)
+  const enabledTeachers = useMemo(() => {
+    if (!selectedSubject?.professores) return []
+    return selectedSubject.professores
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  }, [selectedSubject])
 
   const fields: Field[] = accountMode
     ? [
@@ -73,29 +110,31 @@ export function EditorModal({
         ? [
             {
               key: 'materia',
-              label: 'Matéria',
+              label: 'Disciplina / Matéria',
               type: 'select',
-              options: data.academic
-                .filter(a => a.tipo === 'Disciplina')
-                .map(a => [a.id, a.nome]),
+              options: subjectOptions,
             },
             {
               key: 'professor',
               label: 'Professor',
               type: 'select',
-              options: accounts
-                .filter(a => a.role === 'PROFESSOR')
-                .map(a => [a.email, a.name]),
+              options: teacherAccounts.map(a => {
+                const habilitado =
+                  enabledTeachers.length === 0 ||
+                  enabledTeachers.includes(a.email)
+                return [
+                  a.email,
+                  habilitado ? a.name : `${a.name} (não habilitado na disciplina)`,
+                ]
+              }),
             },
             {
               key: 'turma',
               label: 'Turma',
               type: 'select',
-              options: data.academic
-                .filter(a => a.tipo === 'Turma')
-                .map(a => [a.id, a.nome]),
+              options: classOptions,
             },
-            { key: 'aulas', label: 'Aulas por semana', type: 'number' },
+            { key: 'aulas', label: 'Aulas por semana', type: 'number', min: 1 },
             {
               key: 'slotId',
               label: 'Horário preferencial (opcional)',
@@ -119,9 +158,7 @@ export function EditorModal({
                   key: 'email',
                   label: 'Professor',
                   type: 'select',
-                  options: accounts
-                    .filter(a => a.role === 'PROFESSOR')
-                    .map(a => [a.email, a.name]),
+                  options: teacherAccounts.map(a => [a.email, a.name]),
                 },
                 {
                   key: 'slotId',
@@ -139,12 +176,44 @@ export function EditorModal({
                   options: [
                     ['Curso', 'Curso'],
                     ['Turma', 'Turma'],
-                    ['Disciplina', 'Matéria'],
+                    ['Disciplina', 'Disciplina'],
                   ],
                 },
                 { key: 'nome', label: 'Nome', type: 'text' },
+                ...(form.tipo === 'Curso'
+                  ? [
+                      {
+                        key: 'nivelEnsino',
+                        label: 'Nível de ensino',
+                        type: 'select',
+                        options: [
+                          ['Ensino Fundamental', 'Ensino Fundamental'],
+                          ['Ensino Médio', 'Ensino Médio'],
+                          ['Graduação', 'Graduação'],
+                        ] as [string, string][],
+                      },
+                    ]
+                  : []),
                 ...(form.tipo === 'Turma'
                   ? [
+                      {
+                        key: 'cursoId',
+                        label: 'Curso',
+                        type: 'select',
+                        options: courseOptions,
+                      },
+                      {
+                        key: 'serie',
+                        label: 'Série / Ano',
+                        type: 'text',
+                        placeholder: 'Ex.: 1º Ano, 2º Semestre',
+                      },
+                      {
+                        key: 'periodoLetivo',
+                        label: 'Período letivo',
+                        type: 'text',
+                        placeholder: 'Ex.: 2026.1 ou 2026/1',
+                      },
                       {
                         key: 'turno',
                         label: 'Turno da turma',
@@ -155,11 +224,98 @@ export function EditorModal({
                           ['Noite', 'Noite'],
                         ] as [string, string][],
                       },
+                      {
+                        key: 'qtdAlunos',
+                        label: 'Quantidade de alunos',
+                        type: 'number',
+                        min: 1,
+                      },
                     ]
                   : []),
-                { key: 'detalhes', label: 'Detalhes', type: 'text' },
+                ...(form.tipo === 'Disciplina'
+                  ? [
+                      {
+                        key: 'cursoId',
+                        label: 'Curso vinculado',
+                        type: 'select',
+                        options: courseOptions,
+                        required: false,
+                      },
+                      {
+                        key: 'serie',
+                        label: 'Série da disciplina',
+                        type: 'text',
+                        placeholder: 'Ex.: 1º Ano',
+                        required: false,
+                      },
+                      {
+                        key: 'professores',
+                        label: 'Professores habilitados (e-mails separados por vírgula)',
+                        type: 'text',
+                        placeholder: 'prof1@escola.com, prof2@escola.com',
+                        required: false,
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'detalhes',
+                  label: 'Observações / Detalhes',
+                  type: 'text',
+                  required: false,
+                },
               ]
             : []
+
+  const cargaWarnings = useMemo(() => {
+    if (!allocation) return []
+    const warnings: string[] = []
+    const novaCarga = Number(form.aulas || 0)
+
+    if (form.turma) {
+      const turmaRow = data.academic.find(a => a.id === form.turma)
+      const cargaAtualTurma = data.allocations
+        .filter(al => al.turma === form.turma && al.id !== form.id)
+        .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
+      const totalTurma = cargaAtualTurma + (novaCarga > 0 ? novaCarga : 0)
+      const slotsTurno = turmaRow?.turno
+        ? data.slots.filter(s => s.turno === turmaRow.turno).length
+        : data.slots.length
+
+      if (novaCarga > 0 && slotsTurno > 0 && totalTurma > slotsTurno) {
+        warnings.push(
+          `Carga semanal da turma excede os horários do turno (${totalTurma} aulas/semana para ${slotsTurno} slots disponíveis).`
+        )
+      }
+    }
+
+    if (form.professor) {
+      const cargaAtualProf = data.allocations
+        .filter(al => al.professor === form.professor && al.id !== form.id)
+        .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
+      const totalProf = cargaAtualProf + (novaCarga > 0 ? novaCarga : 0)
+      const dispProf = data.availability.filter(
+        av => av.email === form.professor
+      ).length
+
+      if (novaCarga > 0 && dispProf > 0 && totalProf > dispProf) {
+        warnings.push(
+          `Carga semanal do professor excede sua disponibilidade cadastrada (${totalProf} aulas/semana para ${dispProf} horários disponíveis).`
+        )
+      }
+    }
+
+    if (
+      form.professor &&
+      enabledTeachers.length > 0 &&
+      !enabledTeachers.includes(form.professor)
+    ) {
+      warnings.push(
+        `O professor selecionado não está listado como habilitado na disciplina "${selectedSubject?.nome || ''}".`
+      )
+    }
+
+    return warnings
+  }, [allocation, form, data, enabledTeachers, selectedSubject])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -169,7 +325,7 @@ export function EditorModal({
       f => f.required !== false && !String(form[f.key] || '').trim()
     )
     if (missing) {
-      setError('Preencha todos os campos.')
+      setError('Preencha todos os campos obrigatórios.')
       return
     }
 
@@ -205,6 +361,11 @@ export function EditorModal({
       )
     ) {
       setError('Já existe um acesso com esse e-mail.')
+      return
+    }
+
+    if (cargaWarnings.length > 0 && !confirmedWarning) {
+      setConfirmedWarning(true)
       return
     }
 
@@ -258,6 +419,27 @@ export function EditorModal({
               onChange={v => change(field.key, v)}
             />
           ))}
+
+          {cargaWarnings.length > 0 && (
+            <div className="form-warning" role="alert">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertTriangle size={16} />
+                <span>Aviso antes de salvar alocação</span>
+              </div>
+              <ul>
+                {cargaWarnings.map(w => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+              {confirmedWarning && (
+                <p>
+                  Clique em <strong>Salvar mesmo assim</strong> para confirmar o
+                  registro com esse alerta.
+                </p>
+              )}
+            </div>
+          )}
+
           {error && <p className="form-error">{error}</p>}
           <div className="modal-actions">
             <button type="button" className="btn secondary" onClick={onClose}>
@@ -265,7 +447,9 @@ export function EditorModal({
             </button>
             <button className="btn primary">
               <Check size={15} />
-              Salvar
+              {cargaWarnings.length > 0 && confirmedWarning
+                ? 'Salvar mesmo assim'
+                : 'Salvar'}
             </button>
           </div>
         </form>

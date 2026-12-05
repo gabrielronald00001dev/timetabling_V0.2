@@ -40,12 +40,24 @@ export function RecordsTable({
 
   const headers =
     section === 'allocations'
-      ? ['Horário', 'Matéria', 'Professor', 'Turma', 'Aulas / semana']
+      ? ['Horário', 'Disciplina', 'Professor', 'Turma', 'Aulas / semana']
       : section === 'availability'
         ? ['Professor', 'Horário disponível']
         : section === 'academic'
-          ? ['Tipo', 'Nome', 'Detalhes']
+          ? ['Tipo', 'Nome', 'Curso / Período / Série', 'Qtd. alunos / Detalhes']
           : ['Dia', 'Turno', 'Início', 'Duração']
+
+  const formatCurso = (r: Row) =>
+    data.academic.find(a => a.id === r.cursoId)?.nome || r.curso || ''
+
+  const formatProfessores = (r: Row) => {
+    if (!r.professores) return ''
+    const nomes = r.professores
+      .split(',')
+      .map(email => resolveProfessorName(accounts, email.trim()))
+      .filter(Boolean)
+    return nomes.length > 0 ? `Profs.: ${nomes.join(', ')}` : ''
+  }
 
   const value = (r: Row, key: string) => {
     if (key === 'slotId') {
@@ -64,8 +76,23 @@ export function RecordsTable({
     if (section === 'allocations' && key === 'professor') {
       return resolveProfessorName(accounts, r.professor)
     }
-    if (section === 'academic' && key === 'detalhes' && r.turno) {
-      return r.detalhes ? `${r.detalhes} (${r.turno})` : r.turno
+    if (section === 'academic' && key === 'contexto') {
+      const partes = [
+        formatCurso(r),
+        r.periodoLetivo ? `Período ${r.periodoLetivo}` : '',
+        r.serie ? `Série ${r.serie}` : '',
+        r.turno ? `Turno ${r.turno}` : '',
+        r.nivelEnsino || '',
+      ].filter(Boolean)
+      return partes.length > 0 ? partes.join(' · ') : '—'
+    }
+    if (section === 'academic' && key === 'detalhes') {
+      const partes = [
+        r.qtdAlunos ? `${r.qtdAlunos} alunos` : '',
+        formatProfessores(r),
+        r.detalhes || '',
+      ].filter(Boolean)
+      return partes.length > 0 ? partes.join(' · ') : '—'
     }
     return r[key] || '—'
   }
@@ -82,17 +109,17 @@ export function RecordsTable({
               : screen === 'Disponibilidade'
                 ? 'Horários disponíveis'
                 : screen === 'Estrutura acadêmica'
-                  ? 'Cursos, turmas e matérias'
+                  ? 'Cursos, turmas e disciplinas'
                   : 'Horários-base'}
           </h2>
           <p>
             {screen === 'Alocações'
-              ? 'Defina matéria, professor, turma e carga semanal para o motor distribuir os horários.'
+              ? 'Defina disciplina, professor, turma e carga semanal para o motor distribuir os horários.'
               : screen === 'Disponibilidade'
                 ? 'Os professores informam quando podem dar aulas.'
                 : screen === 'Slots de horário'
                   ? 'Estes horários são definidos pela administração e coordenação.'
-                  : 'Informações usadas para montar e consultar a grade.'}
+                  : 'Cadastre cursos, turmas (com série, período letivo e quantidade de alunos) e disciplinas com seus vínculos.'}
           </p>
         </div>
         {screen === 'Disponibilidade' && role === 'PROFESSOR' && (
@@ -123,7 +150,7 @@ export function RecordsTable({
                       : section === 'availability'
                         ? ['email', 'slotId']
                         : section === 'academic'
-                          ? ['tipo', 'nome', 'detalhes']
+                          ? ['tipo', 'nome', 'contexto', 'detalhes']
                           : ['dia', 'turno', 'inicio', 'duracao']
                   let v = value(row, keys[i])
                   if (section === 'availability' && keys[i] === 'email') {
