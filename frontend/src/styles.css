@@ -79,3 +79,50 @@ td{height:74px;font-size:13.5px;padding:0 20px}
 .empty-state>div{width:56px;height:56px;border-radius:14px}
 .empty-state strong{font-size:15px}
 .empty-state p{font-size:13.5px}
+.backdrop {
+  overflow-y: auto;
+  align-items: start;
+}
+
+.modal {
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+}
+
+.modal-top {
+  flex-shrink: 0;
+}
+
+.editor-form {
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.modal-actions {
+  flex-shrink: 0;
+  padding-top: 10px;
+  background: #fff;
+}
+
+.form-warning {
+  background: #fff8eb;
+  border: 1px solid #f3d7a4;
+  color: #8a5a19;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.form-warning ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.form-warning p {
+  margin: 6px 0 0;
+  color: #744910;
+  font-size: 11px;
+}

@@ -29,6 +29,7 @@ export function EditorModal({
   const [confirmedWarning, setConfirmedWarning] = useState(false)
 
   const change = (key: string, value: string) => {
+    setError('')
     setConfirmedWarning(false)
     setForm(old => ({ ...old, [key]: value }))
   }
@@ -297,7 +298,7 @@ export function EditorModal({
         av => av.email === form.professor
       ).length
 
-      if (novaCarga > 0 && dispProf > 0 && totalProf > dispProf) {
+      if (novaCarga > 0 && totalProf > dispProf) {
         warnings.push(
           `Carga semanal do professor excede sua disponibilidade cadastrada (${totalProf} aulas/semana para ${dispProf} horários disponíveis).`
         )
@@ -326,6 +327,16 @@ export function EditorModal({
     )
     if (missing) {
       setError('Preencha todos os campos obrigatórios.')
+      return
+    }
+
+    if (academic && form.tipo === 'Turma' && Number(form.qtdAlunos) < 1) {
+      setError('Informe uma quantidade de alunos maior que zero.')
+      return
+    }
+
+    if (allocation && Number(form.aulas) < 1) {
+      setError('Informe pelo menos 1 aula por semana.')
       return
     }
 

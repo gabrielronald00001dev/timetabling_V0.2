@@ -47,8 +47,12 @@ export function RecordsTable({
           ? ['Tipo', 'Nome', 'Curso / Período / Série', 'Qtd. alunos / Detalhes']
           : ['Dia', 'Turno', 'Início', 'Duração']
 
-  const formatCurso = (r: Row) =>
-    data.academic.find(a => a.id === r.cursoId)?.nome || r.curso || ''
+  const formatCurso = (r: Row) => {
+    const found = data.academic.find(
+      a => String(a.id) === String(r.cursoId ?? r.curso_id ?? '')
+    )
+    return found?.nome || r.curso || ''
+  }
 
   const formatProfessores = (r: Row) => {
     if (!r.professores) return ''
@@ -56,33 +60,47 @@ export function RecordsTable({
       .split(',')
       .map(email => resolveProfessorName(accounts, email.trim()))
       .filter(Boolean)
-    return nomes.length > 0 ? `Profs.: ${nomes.join(', ')}` : ''
+    return nomes.length > 0 ? `Profs. habilitados: ${nomes.join(', ')}` : ''
   }
 
   const value = (r: Row, key: string) => {
     if (key === 'slotId') {
       if (!r.slotId) return 'Automático (gerador)'
-      const slot = data.slots.find(s => s.id === r.slotId)
+      const slot = data.slots.find(s => String(s.id) === String(r.slotId))
       return slot
         ? `${slot.dia} · ${slot.inicio} (${slot.turno})`
         : 'Horário removido'
     }
     if (section === 'allocations' && key === 'materia') {
-      return resolveAcademicName(data, r.materia)
+      const disc = data.academic.find(
+        a => String(a.id) === String(r.materia ?? '')
+      )
+      const nomeDisc = resolveAcademicName(data, r.materia)
+      const cursoDisc = disc ? formatCurso(disc) : ''
+      return cursoDisc ? `${nomeDisc} (${cursoDisc})` : nomeDisc
     }
     if (section === 'allocations' && key === 'turma') {
-      return resolveAcademicName(data, r.turma)
+      const turma = data.academic.find(
+        a => String(a.id) === String(r.turma ?? '')
+      )
+      const nomeTurma = resolveAcademicName(data, r.turma)
+      const meta = turma
+        ? [formatCurso(turma), turma.serie, turma.periodoLetivo]
+            .filter(Boolean)
+            .join(' · ')
+        : ''
+      return meta ? `${nomeTurma} · ${meta}` : nomeTurma
     }
     if (section === 'allocations' && key === 'professor') {
       return resolveProfessorName(accounts, r.professor)
     }
     if (section === 'academic' && key === 'contexto') {
       const partes = [
-        formatCurso(r),
-        r.periodoLetivo ? `Período ${r.periodoLetivo}` : '',
-        r.serie ? `Série ${r.serie}` : '',
-        r.turno ? `Turno ${r.turno}` : '',
-        r.nivelEnsino || '',
+        formatCurso(r) ? `Curso: ${formatCurso(r)}` : '',
+        r.periodoLetivo ? `Período: ${r.periodoLetivo}` : '',
+        r.serie ? `Série: ${r.serie}` : '',
+        r.turno ? `Turno: ${r.turno}` : '',
+        r.nivelEnsino ? `Nível: ${r.nivelEnsino}` : '',
       ].filter(Boolean)
       return partes.length > 0 ? partes.join(' · ') : '—'
     }

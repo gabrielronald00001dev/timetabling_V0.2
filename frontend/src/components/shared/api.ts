@@ -78,6 +78,23 @@ function toState(raw: RawState): ServerState {
   }
 }
 
+function buildRowRequestPayload(
+  section: keyof Data,
+  row: Row
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...row }
+  if (section === 'academic' && payload.qtdAlunos !== undefined && payload.qtdAlunos !== '') {
+    payload.qtdAlunos = Number(payload.qtdAlunos)
+  }
+  if (section === 'allocations' && payload.aulas !== undefined && payload.aulas !== '') {
+    payload.aulas = Number(payload.aulas)
+  }
+  if (section === 'slots' && payload.duracao !== undefined && payload.duracao !== '') {
+    payload.duracao = Number(payload.duracao)
+  }
+  return payload
+}
+
 export const api = {
   loadState: async () => toState(await call<RawState>('/ui/estado/')),
 
@@ -96,15 +113,17 @@ export const api = {
   deleteAccount: async (id: string) =>
     toState(await call<RawState>(`/ui/contas/${id}/`, json('DELETE'))),
 
-  saveRow: async (section: keyof Data, row: Row, isNew: boolean) =>
-    toState(
+  saveRow: async (section: keyof Data, row: Row, isNew: boolean) => {
+    const payload = buildRowRequestPayload(section, row)
+    return toState(
       await call<RawState>(
         isNew
           ? `/ui/registros/${section}/`
           : `/ui/registros/${section}/${encodeURIComponent(row.id)}/`,
-        json(isNew ? 'POST' : 'PUT', row)
+        json(isNew ? 'POST' : 'PUT', payload)
       )
-    ),
+    )
+  },
 
   deleteRow: async (section: keyof Data, id: string) =>
     toState(
