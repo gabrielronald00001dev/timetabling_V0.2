@@ -66,7 +66,8 @@ export function EditorModal({
     .map(d => {
       const cursoNome =
         data.academic.find(c => c.id === d.cursoId)?.nome || d.curso || ''
-      return [d.id, cursoNome ? `${d.nome} · ${cursoNome}` : d.nome]
+      const meta = [cursoNome, d.serie].filter(Boolean).join(' · ')
+      return [d.id, meta ? `${d.nome} (${meta})` : d.nome]
     })
 
   const teacherAccounts = accounts.filter(a => a.role === 'PROFESSOR')
@@ -76,7 +77,7 @@ export function EditorModal({
     if (!selectedSubject?.professores) return []
     return selectedSubject.professores
       .split(',')
-      .map(s => s.trim())
+      .map(s => s.trim().toLowerCase())
       .filter(Boolean)
   }, [selectedSubject])
 
@@ -122,7 +123,7 @@ export function EditorModal({
               options: teacherAccounts.map(a => {
                 const habilitado =
                   enabledTeachers.length === 0 ||
-                  enabledTeachers.includes(a.email)
+                  enabledTeachers.includes(a.email.toLowerCase())
                 return [
                   a.email,
                   habilitado ? a.name : `${a.name} (não habilitado na disciplina)`,
@@ -136,13 +137,6 @@ export function EditorModal({
               options: classOptions,
             },
             { key: 'aulas', label: 'Aulas por semana', type: 'number', min: 1 },
-            {
-              key: 'slotId',
-              label: 'Horário preferencial (opcional)',
-              type: 'select',
-              options: slotOptions,
-              required: false,
-            },
           ]
         : availability
           ? teacher
@@ -180,7 +174,14 @@ export function EditorModal({
                     ['Disciplina', 'Disciplina'],
                   ],
                 },
-                { key: 'nome', label: 'Nome', type: 'text' },
+                {
+                  key: 'nome',
+                  label:
+                    form.tipo === 'Turma'
+                      ? 'Identificador da turma (ex.: A, B, 101)'
+                      : 'Nome',
+                  type: 'text',
+                },
                 ...(form.tipo === 'Curso'
                   ? [
                       {
@@ -190,7 +191,6 @@ export function EditorModal({
                         options: [
                           ['Ensino Fundamental', 'Ensino Fundamental'],
                           ['Ensino Médio', 'Ensino Médio'],
-                          ['Graduação', 'Graduação'],
                         ] as [string, string][],
                       },
                     ]
@@ -207,7 +207,7 @@ export function EditorModal({
                         key: 'serie',
                         label: 'Série / Ano',
                         type: 'text',
-                        placeholder: 'Ex.: 1º Ano, 2º Semestre',
+                        placeholder: 'Ex.: 1º Ano, 9º Ano',
                       },
                       {
                         key: 'periodoLetivo',
@@ -247,6 +247,13 @@ export function EditorModal({
                         label: 'Série da disciplina',
                         type: 'text',
                         placeholder: 'Ex.: 1º Ano',
+                        required: false,
+                      },
+                      {
+                        key: 'aulasSemana',
+                        label: 'Carga semanal sugerida (aulas/semana)',
+                        type: 'number',
+                        min: 1,
                         required: false,
                       },
                       {
@@ -295,7 +302,7 @@ export function EditorModal({
         .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
       const totalProf = cargaAtualProf + (novaCarga > 0 ? novaCarga : 0)
       const dispProf = data.availability.filter(
-        av => av.email === form.professor
+        av => av.email.toLowerCase() === form.professor.toLowerCase()
       ).length
 
       if (novaCarga > 0 && totalProf > dispProf) {
@@ -308,7 +315,7 @@ export function EditorModal({
     if (
       form.professor &&
       enabledTeachers.length > 0 &&
-      !enabledTeachers.includes(form.professor)
+      !enabledTeachers.includes(form.professor.toLowerCase())
     ) {
       warnings.push(
         `O professor selecionado não está listado como habilitado na disciplina "${selectedSubject?.nome || ''}".`
@@ -332,6 +339,16 @@ export function EditorModal({
 
     if (academic && form.tipo === 'Turma' && Number(form.qtdAlunos) < 1) {
       setError('Informe uma quantidade de alunos maior que zero.')
+      return
+    }
+
+    if (
+      academic &&
+      form.tipo === 'Disciplina' &&
+      form.aulasSemana &&
+      Number(form.aulasSemana) < 1
+    ) {
+      setError('Informe uma carga semanal maior que zero para a disciplina.')
       return
     }
 
@@ -430,6 +447,13 @@ export function EditorModal({
               onChange={v => change(field.key, v)}
             />
           ))}
+
+          {academic && form.tipo === 'Disciplina' && teacherAccounts.length > 0 && (
+            <p className="field-hint">
+              Professores cadastrados:{' '}
+              {teacherAccounts.map(t => `${t.name} (${t.email})`).join(' · ')}
+            </p>
+          )}
 
           {cargaWarnings.length > 0 && (
             <div className="form-warning" role="alert">

@@ -44,7 +44,7 @@ export function RecordsTable({
       : section === 'availability'
         ? ['Professor', 'Horário disponível']
         : section === 'academic'
-          ? ['Tipo', 'Nome', 'Curso / Período / Série', 'Qtd. alunos / Detalhes']
+          ? ['Tipo', 'Nome', 'Curso / Período / Série', 'Qtd. alunos / Vínculos']
           : ['Dia', 'Turno', 'Início', 'Duração']
 
   const formatCurso = (r: Row) => {
@@ -94,6 +94,12 @@ export function RecordsTable({
     if (section === 'allocations' && key === 'professor') {
       return resolveProfessorName(accounts, r.professor)
     }
+    if (section === 'academic' && key === 'nome') {
+      if (r.tipo === 'Turma' && r.serie) {
+        return `${r.serie} ${r.nome}`.trim()
+      }
+      return r.nome || '—'
+    }
     if (section === 'academic' && key === 'contexto') {
       const partes = [
         formatCurso(r) ? `Curso: ${formatCurso(r)}` : '',
@@ -107,6 +113,7 @@ export function RecordsTable({
     if (section === 'academic' && key === 'detalhes') {
       const partes = [
         r.qtdAlunos ? `${r.qtdAlunos} alunos` : '',
+        r.aulasSemana ? `${r.aulasSemana} aulas/sem` : '',
         formatProfessores(r),
         r.detalhes || '',
       ].filter(Boolean)
